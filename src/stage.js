@@ -12,16 +12,16 @@ import { versions } from './versions.js';
 const { stages } = JSON.parse(readFileSync(join(ROOT, 'versions.json'), 'utf8'));
 const versionOf = (app) => (app === 'core' ? versions.now.komora.core.version : versions.now[app].version);
 
-/** Чи етап уже обов'язковий для версій, які перевіряємо. */
-export function isActive(stage) {
+/** Чи етап уже обов'язковий для версій, які перевіряємо. apps — лише ці застосунки етапу (за замовчуванням усі). */
+export function isActive(stage, apps) {
   if (!(stage in stages)) throw new Error(`Етапу «${stage}» немає у versions.json`);
-  return !!stages[stage] && Object.entries(stages[stage]).every(([app, v]) => atLeast(versionOf(app), v));
+  return !!stages[stage] && Object.entries(stages[stage]).filter(([app]) => !apps || apps.includes(app)).every(([app, v]) => atLeast(versionOf(app), v));
 }
 export const record = (row) => appendFileSync(join(ROOT, '.result', `stages-${process.env.PART}.jsonl`), `${JSON.stringify(row)}\n`);
 
-/** Сценарій етапу stage. Без fn — лише записаний критерій: перевірити його поки нічим. */
-export function criterion(stage, title, fn) {
-  const active = isActive(stage);
+/** Сценарій етапу stage. apps — кого він стосується: блокує, щойно вийшли саме вони, не чекаючи решти. Без fn — лише записаний критерій: перевірити його поки нічим. */
+export function criterion(stage, title, fn, apps) {
+  const active = isActive(stage, apps);
   if (active && fn) { it(title, fn); return; }
   it(`[${stage}] ${title}`, async () => {
     if (active) throw new Error(`Етап «${stage}» уже обов’язковий, а критерій без тесту: ${title}`);

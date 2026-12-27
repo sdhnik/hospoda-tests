@@ -36,21 +36,35 @@ export function googles(...names) {
 /**
  * Застосунок на пристрої. app — komora | pich | bezmin; root — папка версії; g — імітація Google.
  * idb — база пристрою (спільна для Комори й Безміна на одному телефоні); from — попередній запуск цього ж
- * застосунку: оновлення чи відкат із тією самою базою й чергою, без нового входу.
+ * застосунку: оновлення чи відкат із тією самою базою й чергою, без нового входу. Він же — друга вкладка.
  */
 export async function device(app, { root = dir(app), g, from = null, idb = from?.idb || newDb(), net = from?.net || { offline: false }, token = 't1' }) {
+  const t = { app, root, net, idb, token: from?.token || token };
+  const on = (fn) => (...a) => here.run(idb, () => { globalThis.indexedDB = idb; return fn(...a); });
+  // Той самий шлях, що після вікна Google. Інший акаунт (ядро 1.19): людина погоджується, і сторінка перезавантажується.
+  // replace — таблиця зникла, і людина згодна взяти іншу; без згоди вхід кидає помилку.
+  t.login = on(async (tok, { replace = false } = {}) => {
+    t.token = tok; await t.core.setToken(tok);
+    const st = await t.h.signIn();
+    if (st.otherAccount) { await t.h.switchAccount(); await boot(t, g); }
+    t.sheet = (await t.h.connect({ replace })).id; return t.sheet;
+  });
+  await boot(t, g, from ? null : token, on);
+  if (from) t.sheet = from.sheet; else await t.login(token);
+  return t;
+}
+
+/** Завантажити сторінку: свіжі модулі застосунку над базою пристрою. */
+async function boot(t, g, token = null, on = t.on) {
+  const { app, root, net, idb } = t; t.on = on;
   vi.resetModules();
   globalThis.indexedDB = idb;
   const core = await load(`${root}/node_modules/hospoda-core/src/index.js`);
   const tabs = app === 'bezmin' ? undefined : (await load(`${root}/src/hospoda.js`))[app === 'komora' ? 'KOMORA_TABS' : 'PICH_TABS'];
-  const t = { app, root, net, idb, token, core };
-  if (!from) await core.setToken(token);
+  t.core = core;
+  if (token) await core.setToken(token);
   t.h = core.createHospoda({ app, tabs, fetchFn: async (...a) => { if (net.offline) throw new TypeError('Failed to fetch'); return g.fetch(...a); } });
   await t.h.init();
-  const on = (fn) => (...a) => here.run(idb, () => fn(...a));
-  // Той самий шлях, що після вікна Google: вхід, таблиця цього акаунта.
-  t.login = on(async (tok) => { t.token = tok; await core.setToken(tok); await t.h.signIn(); t.sheet = (await t.h.connect()).id; return t.sheet; });
-  if (from) t.sheet = from.sheet; else await t.login(token);
   const signed = () => core.setToken(t.token); // токен живе годину, а в тестах минають дні
   t.pending = async () => (await t.h.status()).pending;
 
@@ -59,21 +73,25 @@ export async function device(app, { root = dir(app), g, from = null, idb = from?
     t.state = await t.data.loadLocal();
     t.act = on(async (name, ...a) => { t.state = await t.data[name](t.h, t.state, ...a); return t.state; });
     t.sync = on(async () => { await signed(); t.state = (await t.data.syncData(t.h, t.state)) || t.state; return t.state; });
-    return t;
+    return;
   }
   t.db = await load(`${root}/src/db.js`);
   const sync = await load(`${root}/src/sync.js`);
   if (app === 'komora') {
     t.sync = on(async () => { await signed(); return sync.syncNow(t.h); });
-    return t;
+    return;
   }
   const { createFlusher } = await load(`${root}/src/flusher.js`);
-  t.queue = from ? (await t.db.getMeta('testQueue')) || [] : [];
+  t.queue = (await t.db.getMeta('testQueue')) || [];
+  t.rows = (await t.db.getMeta('rows')) || undefined;
   const save = async (l) => { t.queue = l; await t.db.setMeta('testQueue', l); };
   const f = createFlusher({ h: t.h, get: () => t.queue, save, connected: async () => true });
   t.add = on(async (...ops) => { await signed(); await save(t.queue.concat(ops)); return f.flush(); });
-  t.sync = on(async () => { await signed(); const r = await f.flush(); t.rows = await sync.pullRecipes(t.h); return r.ok; });
-  return t;
+  t.sync = on(async () => {
+    await signed(); const r = await f.flush();
+    t.rows = await (sync.pullSafe ? sync.pullSafe(t.h, t.rows) : sync.pullRecipes(t.h)); // pullSafe — з PK-06
+    await t.db.setMeta('rows', t.rows); return r.ok;
+  });
 }
 
 /** Чи рахує застосунок штучне без ваги (pieceInfo ядра 1.18). Саме застосунок: нове ядро зі старим застосунком цього ще не робить. */

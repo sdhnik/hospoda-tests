@@ -8,7 +8,7 @@ import { dir, versions } from '../src/versions.js';
 import { device, iso, load, newDb, quiet, stocks } from '../src/world.js';
 
 const STAGE = 'Точний облік';
-const READER = '1.19.0'; // найменше ядро, яке розуміє новий формат
+const READER = '1.20.0'; // найменше ядро, яке розуміє новий формат: 1.19.0 зайняв PK-06, номер уточнює випуск 1
 const DAY = '2026-12-28';
 const T = (h) => `${DAY}T${h}:00Z`;
 const now = (t) => vi.setSystemTime(new Date(t));
@@ -115,7 +115,7 @@ describe('колонка data і старі версії', () => {
   });
 });
 
-describe('«писати лише від ядра 1.19.0»', () => {
+describe('застосункам зі старим ядром писати заборонено', () => {
   criterion(STAGE, 'стара Комора офлайн із покупкою: не пише, черга ціла, після оновлення доходить раз', async () => {
     await world('oldest'); k.net.offline = true; now(T('07:00')); await buy(1);
     now(T('08:00')); await closeForOld((k2) => count(k2, 'c1', 650));

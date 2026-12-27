@@ -1,13 +1,13 @@
 // Ізоляція акаунтів (FAM-003, FAM-053, FAM-059): два акаунти Google, main і test, в одному браузері.
-// Помилки відомі й плануються в PK-06, тож до того вони лише видні у звіті, а після — блокують (versions.json, stages).
-// До того другий акаунт до застосунків не під'єднуємо.
+// Виправлено в PK-06 (ядро 1.19): до цих версій сценарії лише видні у звіті, з ними — блокують (versions.json, stages).
 import { beforeEach, describe, expect, it } from 'vitest';
 import { criterion } from '../src/stage.js';
-import { device, googles, iso } from '../src/world.js';
+import { device, googles, iso, quiet } from '../src/world.js';
+import { dir } from '../src/versions.js';
 
 const PK06 = 'PK-06';
 let g;
-const rows = (name, tab) => (g[name].files.length ? g[name].table(g[name].files[0].id, tab) : []);
+const rows = (name, tab) => (g[name].files.length ? g[name].table(g[name].files.at(-1).id, tab) : []);
 const start = (app) => device(app, { g, token: 'main' });
 beforeEach(() => { g = googles('main', 'test'); });
 
@@ -44,10 +44,13 @@ describe('інший акаунт у тому самому браузері', ()
     const b = await start('bezmin');
     for (let i = 1; i <= 5; i++) await b.act('saveWeight', { date: `2026-12-0${i}`, kg: 50 + i, snackYesterday: '' });
     await b.sync(); await b.login('test'); await b.sync().catch(() => {});
-    g.main.files.length = 0;
-    await b.login('main'); await b.sync();
+    expect(rows('test', 'weights')).toHaveLength(0);
+    g.main.files[0].trashed = true;
+    await expect(b.login('main')).rejects.toMatchObject({ status: 404 }); expect(g.main.files).toHaveLength(1);
+    expect(b.state.weights).toHaveLength(5);
+    await b.login('main', { replace: true }); await b.sync();
     expect(b.state.weights).toHaveLength(5); expect(rows('main', 'weights')).toHaveLength(5);
-  });
+  }, ['bezmin']);
   criterion(PK06, 'Комора: дата закупів і товари тестової таблиці не переходять в основну', async () => {
     const k = await start('komora');
     await k.db.saveProduct({ name: 'Основний', icon: 'milk', packType: 'bottle', packSize: 1000, unit: 'ml', daysPerPack: 7, storage: 'fridge' });
@@ -60,14 +63,27 @@ describe('інший акаунт у тому самому браузері', ()
     expect(rows('main', 'products').map((p) => p.name)).toEqual(['Основний']);
     expect((await k.db.loadAll()).products.map((p) => p.name)).toEqual(['Основний']);
     expect(rows('test', 'products').map((p) => p.name)).toEqual(['Тестовий']);
-  });
+  }, ['komora']);
   criterion(PK06, 'черга й кеш Печі належать своїй таблиці', async () => {
     const p = await start('pich'); p.net.offline = true;
     await p.add({ kind: 'cooklog', data: { id: 'c1', at: iso(), recipeId: 'd', used: 'x=1', missing: '' } }); p.net.offline = false;
     await p.login('test'); await p.sync();
     expect(rows('test', 'cooklog')).toHaveLength(0);
-  });
-  criterion(PK06, 'стара відкрита вкладка не пише в таблицю іншого акаунта після входу в новій');
+  }, ['pich']);
+  // Стара вкладка — та сама нова версія або попередня, яку ще не перезавантажили після оновлення.
+  for (const [what, set] of [['нової версії', 'now'], ['попередньої версії', 'prev']]) for (const app of ['bezmin', 'komora', 'pich']) {
+    criterion(PK06, `стара відкрита вкладка не пише в таблицю іншого акаунта після входу в новій: ${app}, вкладка ${what}`, async () => {
+      const first = await start(app); const old = await device(app, { g, from: first, root: dir(app, set) });
+      const now = await device(app, { g, from: first }); await now.login('test');
+      const add = (d, id) => (app === 'bezmin' ? d.act('saveWeight', { date: id, kg: 50, snackYesterday: '' })
+        : app === 'komora' ? d.on(() => d.db.saveProduct({ name: id, icon: 'milk', packType: 'bottle', packSize: 1, unit: 'pcs', daysPerPack: 7, storage: 'fridge' }))()
+          : d.add({ kind: 'cooklog', data: { id, at: iso(), recipeId: 'd', used: '', missing: '' } }));
+      const tab = { bezmin: 'weights', komora: 'products', pich: 'cooklog' }[app]; const key = { bezmin: 'date', komora: 'name', pich: 'id' }[app];
+      await add(now, '2026-12-02'); await add(old, '2026-12-01'); await old.sync(); await now.sync(); await old.sync(); await quiet(now.sync());
+      expect(rows('main', tab).map((r) => r[key])).toEqual(['2026-12-01']); expect(rows('test', tab).map((r) => r[key])).toEqual(['2026-12-02']);
+      expect(await old.pending()).toBe(0); expect(await now.pending()).toBe(0);
+    }, [app]);
+  }
 });
 
 describe('Безмін 0.4.2', () => {
