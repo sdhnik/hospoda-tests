@@ -18,7 +18,7 @@ beforeEach(async () => {
   await phone.sync(); await weight.sync(); await pad.sync();
 });
 const change = {
-  komora: async (i) => { await phone.db.addEvent(milk.id, 'bought', '1', TODAY); await phone.db.saveProduct({ ...milk, kcal100: 40 + i }); },
+  komora: async (i) => { await phone.db.addEvent(milk.id, 'bought', '1', TODAY, { id: `b${i}` }); await phone.db.saveProduct({ ...milk, kcal100: 40 + i }); },
   pich: (i) => quiet(pad.add({ kind: 'cooklog', data: { id: `c${i}`, at: iso(), recipeId: 'dish', used: `${milk.id}=10`, missing: '' } })),
   bezmin: (i) => quiet(weight.act('saveWeight', { date: `2026-12-1${i}`, kg: 50 + i, snackYesterday: '' })),
 };

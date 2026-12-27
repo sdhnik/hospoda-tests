@@ -53,7 +53,8 @@ describe.each(pairs)('Комора %s, Піч %s', (K, P) => {
   });
   it('обидва без зв’язку: покупки й готування доходять по одному разу', async () => {
     phone.net.offline = true; pad.net.offline = true;
-    for (let i = 0; i < 6; i++) await phone.db.addEvent(milk.id, 'bought', '1', TODAY);
+    // окремі покупки, а не повторний дотик: кожна має свій id (захист дій, ядро 1.21)
+    for (let i = 0; i < 6; i++) await phone.db.addEvent(milk.id, 'bought', '1', TODAY, { id: `b${i}` });
     for (let i = 0; i < 6; i++) await pad.add(cook(`c${i}`, 100));
     await expect(phone.sync()).rejects.toThrow();
     phone.net.offline = false; pad.net.offline = false;
@@ -65,7 +66,7 @@ describe.each(pairs)('Комора %s, Піч %s', (K, P) => {
   });
   it('20 одночасних синхронізацій: нічого не губиться й не дублюється', async () => {
     for (let i = 0; i < 20; i++) {
-      await phone.db.addEvent(milk.id, 'bought', '1', TODAY);
+      await phone.db.addEvent(milk.id, 'bought', '1', TODAY, { id: `b${i}` });
       await Promise.all([phone.sync(), pad.add(cook(`x${i}`, 10))]);
     }
     await phone.sync(); await pad.sync();

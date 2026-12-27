@@ -17,10 +17,12 @@ const pages = readdirSync(join(core, 'site')).filter((f) => f.endsWith('.html'))
 describe('кожне виправлення має тест', () => {
   const fam = JSON.parse(readFileSync(join(ROOT, 'fam.json'), 'utf8'));
   const home = { 'hospoda-tests': ROOT, hospoda: core, komora: dir('komora'), pich: dir('pich'), bezmin: dir('bezmin') };
+  // Тести ядра читаємо з його репозиторію: кандидата або опублікованого, а не з версії всередині застосунку.
+  const versionOf = (app) => (app === 'core' ? JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version : versions.now[app].version);
   it.each(Object.entries(fam))('%s', (id, { repo, file, title, since }) => {
     expect(id).toMatch(/^FAM-(0\d\d|10[0-4])$/);
     // Виправлення ще не опубліковане: тест з'явиться разом із цією версією застосунку.
-    if (since && !Object.entries(since).every(([app, v]) => atLeast(versions.now[app].version, v))) return;
+    if (since && !Object.entries(since).every(([app, v]) => atLeast(versionOf(app), v))) return;
     expect(readFileSync(join(home[repo], file), 'utf8')).toContain(title);
   });
 });
@@ -71,7 +73,7 @@ it('FAM-042: збірка Печі без BASE_PATH має адресу /pich/',
 
 it('FAM-100: права робочих процесів Печі не ширші за дозволені', () => {
   const allowed = {
-    'auto-menu.yml': { top: { contents: 'read', deployments: 'read' }, report: { contents: 'read', issues: 'write' } },
+    'auto-menu.yml': { top: { contents: 'read', deployments: 'read' }, report: { contents: 'read', issues: 'write' }, clock: { contents: 'read', actions: 'read' } },
     'deploy.yml': { top: { contents: 'read', deployments: 'read', pages: 'write', 'id-token': 'write' } },
   };
   const folder = join(dir('pich'), '.github/workflows'); const files = readdirSync(folder);

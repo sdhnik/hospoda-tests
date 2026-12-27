@@ -7,7 +7,7 @@ import { criterion } from '../src/stage.js';
 import { gadget, launch, serve } from './env.js';
 
 const NOW = '2026-12-28T07:00:00Z';
-const GIS = `window.google = { accounts: { oauth2: { hasGrantedAllScopes: () => true, revoke() {},
+const GIS = `window.google = { accounts: { oauth2: { hasGrantedAllScopes: () => true, revoke(t, done) { done?.({ successful: true }); },
   initCodeClient: (o) => ({ requestCode: () => o.callback({ code: 'code' }) }), initTokenClient: (o) => ({ requestAccessToken: () => {} }) } } };`;
 let browser; let server; let d; let pick;
 beforeAll(async () => { browser = await launch(); });
@@ -33,7 +33,15 @@ const settings = {
   pich: (page) => page.locator('button[aria-label*="инхроніз"], button[aria-label*="аблиц"]').first().click(),
   bezmin: (page) => page.locator('button.round').first().click(),
 };
-const out = async (page) => { await page.getByRole('button', { name: /^Вийти/ }).click(); const sure = page.getByRole('button', { name: 'Так, вийти' }); if (await sure.count()) await sure.click(); };
+// До 1.21 вихід підтверджувала друга кнопка на місці, з 1.21 — вікно з числом невідправленого.
+const out = async (page) => {
+  await page.getByRole('button', { name: /^Вийти/ }).click(); await page.waitForTimeout(400);
+  const dialog = page.getByRole('dialog', { name: 'Вийти з Google?' }); const old = page.getByRole('button', { name: 'Так, вийти' });
+  if (await dialog.count()) { await dialog.getByRole('button', { name: 'Вийти' }).click(); await page.waitForTimeout(400); if (await page.getByRole('dialog').count() === 0 && !(await page.getByRole('button', { name: /Увійти/ }).count())) await reopen(page); }
+  else if (await old.count()) await old.click();
+};
+/** Вікно синхронізації Печі й Безміна закривається перед запитанням: відкрити його знову, щоб увійти. */
+const reopen = (page) => page.locator('button.round, button[aria-label*="инхроніз"]').first().click();
 const signIn = (page) => page.getByRole('button', { name: /Увійти/ }).last().click();
 const later = async (page) => { const b = page.getByText('Пізніше'); if (await b.count()) await b.click(); };
 
