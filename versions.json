@@ -5,6 +5,7 @@
     "pich": "89119ea6917fc0e899811922b8a8032f6d4cdba6",
     "bezmin": "c21db76655c9397c2c13a5c8cebc279551225056"
   },
+  "first": null,
   "stages": {
     "Безмін 0.4.2": {
       "bezmin": "0.4.2"

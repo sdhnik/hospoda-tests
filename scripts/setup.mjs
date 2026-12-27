@@ -2,7 +2,8 @@
 // Готує версії застосунків, які перевіряємо:
 //   now    — кандидат + опубліковані версії решти;
 //   prev   — попередня версія кожного (для кандидата — та, що зараз опублікована);
-//   oldest — найстаріша підтримувана (versions.json).
+//   oldest — найстаріша підтримувана (versions.json);
+//   first  — проміжний випуск, до якого має бути можливе повернення (versions.json, first; null — такого немає).
 //
 //   node scripts/setup.mjs --app komora --sha <40 знаків>   кандидат — коміт (так працює CI)
 //   node scripts/setup.mjs --app core --dir ../hospoda      кандидат — робоча папка (лише локально)
@@ -87,7 +88,7 @@ function published(app) {
   return publishedShas(api('deployments?environment=github-pages&per_page=30'), (id) => api(`deployments/${id}/statuses?per_page=1`));
 }
 
-const oldest = JSON.parse(readFileSync(join(ROOT, 'versions.json'), 'utf8')).oldest;
+const { oldest, first } = JSON.parse(readFileSync(join(ROOT, 'versions.json'), 'utf8'));
 const candidateSha = o.app && (o.sha || dirKey(resolve(o.dir)));
 let core = null;
 if (o.app === 'core') {
@@ -113,6 +114,7 @@ for (const app of APPS) {
   const prev = live || core ? shas[0] : older.find((s) => versionAt(app, s) !== out.now[app].version) || oldest[app];
   out.prev[app] = describe(app, prev);
   out.oldest[app] = describe(app, oldest[app]);
+  if (first) (out.first ||= {})[app] = describe(app, first[app]);
 }
 const build = (app, { dir }) => { if (!existsSync(join(dir, 'dist', 'index.html'))) run('npm', ['run', 'build', '--silent'], { cwd: dir, env: { ...process.env, BASE_PATH: `/${app}/` } }); };
 const distHash = ({ dir }) => {
@@ -129,4 +131,4 @@ if (o.build) for (const app of APPS) {
   if (distHash(out.now[app]) === distHash(out.prev[app])) fail(`${app}: немає старшої версії, що відрізняється від кандидата`);
 }
 writeFileSync(join(ROOT, '.result', 'versions.json'), JSON.stringify(out, null, 1));
-for (const set of ['now', 'prev', 'oldest']) console.log(`${set.padEnd(6)}`, APPS.map((a) => `${a} ${out[set][a].version} (${out[set][a].sha.slice(0, 7)}, ядро ${out[set][a].core.version})`).join(' · '));
+for (const set of ['now', 'prev', 'oldest', ...(out.first ? ['first'] : [])]) console.log(`${set.padEnd(6)}`, APPS.map((a) => `${a} ${out[set][a].version} (${out[set][a].sha.slice(0, 7)}, ядро ${out[set][a].core.version})`).join(' · '));
