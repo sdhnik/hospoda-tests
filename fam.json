@@ -5,7 +5,7 @@
   "FAM-004": {"repo": "hospoda-tests", "file": "tests/findings.test.js", "title": "FAM-004"},
   "FAM-009": {"repo": "pich", "file": "tests/rotation.test.js", "title": "FAM-009"},
   "FAM-010": {"repo": "pich", "file": "tests/rotation.test.js", "title": "FAM-010"},
-  "FAM-012": {"repo": "bezmin", "file": "tests/data.test.js", "title": "обидві зі старого стану екрана: жодна не губиться", "since": {"bezmin": "0.4.2"}},
+  "FAM-012": {"repo": "bezmin", "file": "tests/sync-inflight.test.js", "title": "обидві зі старого стану екрана: жодна не губиться", "since": {"bezmin": "0.4.2"}},
   "FAM-022": {"repo": "hospoda", "file": "tests/workflows.test.js", "title": "auth.yml fails with ::error:: naming secret NAMES when missing"},
   "FAM-023": {"repo": "hospoda-tests", "file": "tests/findings.test.js", "title": "FAM-023"},
   "FAM-030": {"repo": "hospoda-tests", "file": "tests/journal.test.js", "title": "FAM-061"},
