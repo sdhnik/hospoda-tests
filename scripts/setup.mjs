@@ -83,7 +83,8 @@ function describe(app, sha, core) {
 }
 
 function published(app) {
-  if (process.env.PUBLISHED_FILE) return JSON.parse(readFileSync(process.env.PUBLISHED_FILE, 'utf8'))[app];
+  const list = process.env.PUBLISHED_FILE && JSON.parse(readFileSync(process.env.PUBLISHED_FILE, 'utf8'))[app];
+  if (list) return list;
   const api = (path) => JSON.parse(run('gh', ['api', `repos/${REPO[app]}/${path}`]));
   return publishedShas(api('deployments?environment=github-pages&per_page=30'), (id) => api(`deployments/${id}/statuses?per_page=1`));
 }
@@ -108,8 +109,7 @@ if (o.app === 'core') {
 /** Репозиторій ядра (сторінки входу, тести): кандидат або те, що зараз опубліковано. */
 function coreRepo() {
   if (core) return { sha: core.sha, dir: core.dir };
-  const api = (path) => JSON.parse(run('gh', ['api', `repos/${REPO.core}/${path}`]));
-  const [sha] = publishedShas(api('deployments?environment=github-pages&per_page=10'), (id) => api(`deployments/${id}/statuses?per_page=1`));
+  const [sha] = published('core') || [];
   if (!sha) fail('не знайдено жодної успішної публікації ядра');
   return { sha, dir: unpackCore(sha) };
 }
