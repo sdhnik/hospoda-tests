@@ -4,7 +4,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); mkdir -p "$1"; cd "$1"
 for r in komora pich bezmin; do git clone --quiet "https://github.com/sdhnik/$r"; done
-cd komora
+cd komora; git config commit.gpgsign false
 export GIT_AUTHOR_NAME=drill GIT_AUTHOR_EMAIL=drill@example.invalid GIT_COMMITTER_NAME=drill GIT_COMMITTER_EMAIL=drill@example.invalid
 export GIT_AUTHOR_DATE='2026-12-27T12:00:00Z' GIT_COMMITTER_DATE='2026-12-27T12:00:00Z'
 git checkout --quiet -b good 081adbc1256e; git apply "$here/komora.patch"; git add -A; git commit --quiet -m good
