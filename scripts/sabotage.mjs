@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { REPO, ROOT, publishedShas, run } from './lib.mjs';
+import { REPO, ROOT, atLeast, publishedShas, run } from './lib.mjs';
 
 const { values: o } = parseArgs({ options: { from: { type: 'string' } } });
 if (!o.from) { console.error('Потрібно --from <папка з репозиторіями>'); process.exit(1); }
@@ -22,6 +22,12 @@ const BROKEN = [
   ['Піч дозволяє страви минулого тижня', 'pich', 'pich', 'src/core/rotation.js', 'previousWeek: 1000', 'previousWeek: 0', /G1/],
   ['ядро не чистить чергу після відправки', 'hospoda', 'core', 'src/outbox.js', 'await clearOutbox(queue.map((o) => o.seq));', '', /./],
   ['публікація не чекає тестів', 'komora', 'komora', '.github/workflows/deploy.yml', 'needs: [build, family]', 'needs: build', /публікація лише після перевірки/],
+];
+// Захист даних при зміні акаунта й таблиці є від ядра 1.19.0 (PK-06.1): для старіших наборів ламати нічого.
+const BROKEN_PK06 = [
+  ['два акаунти Google в одній базі', 'hospoda', 'core', 'src/store.js', '(await readSpacesFrom(r.db)).active', "''", /акаунта|таблицю/],
+  ['Безмін стирає історію за порожньою таблицею', 'bezmin', 'bezmin', 'src/data.js', 'throw new SheetEmpty();', ';', /спорожнили/],
+  ['Комора не дописує каталог у нову таблицю', 'komora', 'komora', 'src/sync.js', 'if (linked) await enqueueAll();', '', /нову таблицю взяв один/],
 ];
 
 const tmp = mkdtempSync(join(tmpdir(), 'sabotage-')); const repos = join(tmp, 'repos'); const tests = join(tmp, 'tests');
@@ -39,7 +45,8 @@ try {
   // Нове ядро ще без тега: застосунки, чий lock називає старішу версію, у тимчасових копіях беруть його з папки,
   // а версія в lock стає такою, як у package.json: у справжньому релізі обидві правки робляться після тега.
   const core = JSON.parse(readFileSync(join(repos, 'hospoda/package.json'), 'utf8')).version; const coreSha = git('hospoda', 'rev-parse', 'HEAD');
-  for (const r of ['komora', 'pich']) {
+  const pk06 = atLeast(core, '1.19.0');
+  for (const r of ['komora', 'pich', ...(pk06 ? ['bezmin'] : [])]) { // Безмін 0.4.2 лишається на ядрі 1.17.0
     const pkg = join(repos, r, 'package.json'); const lock = join(repos, r, 'package-lock.json');
     const l = JSON.parse(readFileSync(lock, 'utf8')); const dep = l.packages['node_modules/hospoda-core'];
     if (dep.version === core) continue;
@@ -97,7 +104,7 @@ try {
   }
   report(await autoMenuTakes() === good.pich, 'автоменю бере щойно опубліковану Піч');
   report(!['failure', 'cancelled', 'skipped', ''].some((r) => gate(r, '', good.komora)), 'тести недоступні, скасовані чи пропущені: публікації немає');
-  for (const [title, repo, app, path, was, now, expected] of BROKEN) {
+  for (const [title, repo, app, path, was, now, expected] of [...BROKEN, ...(pk06 ? BROKEN_PK06 : [])]) {
     const file = join(repos, repo, path); const text = readFileSync(file, 'utf8');
     if (!text.includes(was)) { report(false, `${title}: у ${path} немає «${was}», оновіть сценарій`); continue; }
     writeFileSync(file, text.replace(was, now)); git(repo, 'commit', '--quiet', '-am', 'зламана версія');
