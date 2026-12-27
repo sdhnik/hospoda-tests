@@ -1,0 +1,49 @@
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 87bf3c1..42b51e0 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -9,6 +9,7 @@ on:
+ 
+ permissions:
+   contents: read
++  deployments: read
+   pages: write
+   id-token: write
+ 
+@@ -21,8 +22,6 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+-        with:
+-          ref: main
+       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+         with:
+           node-version-file: .nvmrc
+@@ -47,12 +46,26 @@ jobs:
+         with:
+           path: dist
+ 
++  # Спільні тести сімейства на вигаданих даних (sdhnik/hospoda-tests): саме цей коміт разом з опублікованими й
++  # попередніми версіями решти. Без успіху тут публікації немає.
++  family:
++    uses: sdhnik/hospoda-tests/.github/workflows/family.yml@ec9cb9c17fa794a3e40d626c8fe2138bf9051e94
++    with:
++      app: komora
++      sha: ${{ github.sha }}
++
+   deploy:
+-    needs: build
++    needs: [build, family]
++    if: github.ref == 'refs/heads/main'
+     runs-on: ubuntu-latest
+     environment:
+       name: github-pages
+       url: ${{ steps.deployment.outputs.page_url }}
+     steps:
++      - name: Перевірено саме цей коміт
++        env:
++          CHECKED: ${{ needs.family.outputs.sha }}
++          RESULT: ${{ needs.family.result }}
++        run: test "$RESULT" = success && test "$CHECKED" = "$GITHUB_SHA"
+       - id: deployment
+         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

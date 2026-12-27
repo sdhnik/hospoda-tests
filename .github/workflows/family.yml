@@ -48,6 +48,10 @@ jobs:
       - run: npm ci
       - name: Опис Google API
         run: npm run google-api
+      - name: Навчальні кандидати (лише гілка drill)
+        run: |
+          bash drill/candidates.sh "$RUNNER_TEMP/repos"
+          echo "REPOS_BASE=$RUNNER_TEMP/repos" >> "$GITHUB_ENV"
       - name: Версії
         run: node scripts/setup.mjs --app "$APP" --sha "$CANDIDATE" --build
       - name: Тести
