@@ -36,9 +36,10 @@ describe.each(pairs)('Комора %s, Піч %s', (K, P) => {
   it('морозилка: «Заморозив», потім «Його там немає» — Комора бачить обидва стани', async () => {
     const row = { id: 'f1', productId: milk.id, grams: '650', date: TODAY, status: 'frozen', createdAt: iso(), updatedAt: iso() };
     await pad.add({ kind: 'freezer', data: row }); await phone.sync();
-    expect((await phone.db.loadAll()).freezer).toHaveLength(1);
+    const frozen = async () => (await phone.db.loadAll()).freezer.filter((f) => !['thrown', 'used'].includes(f.status)); // нова Комора тримає й викинуте: підрахунок має його бачити
+    expect(await frozen()).toHaveLength(1);
     await pause(); await pad.add({ kind: 'freezer', data: { ...row, status: 'thrown', updatedAt: iso() } }); await phone.sync();
-    expect((await phone.db.loadAll()).freezer).toHaveLength(0);
+    expect(await frozen()).toHaveLength(0);
     expect(tab('freezer')).toHaveLength(1);
   });
   it('дата закупів, змінена на двох пристроях без зв’язку: обидва бачать пізнішу', async () => {

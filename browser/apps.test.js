@@ -115,6 +115,17 @@ describe('нові версії разом', () => {
   });
 });
 
+describe('таблицю вже веде новіша версія', () => {
+  criterion('Точний облік: читання', 'застосунок, який не розуміє підрахунку, показує «Оновіть, щоб побачити залишок», а не старе число', async () => {
+    await start('now', ['komora']); const page = phone.pages.komora; const warned = () => page.getByText('Оновіть, щоб побачити залишок').count();
+    await page.locator('nav.tabs button', { hasText: 'Запаси' }).click(); expect(await warned()).toBe(0);
+    g.setMeta('s1', 'hospoda.minWriterCore', '99.0.0'); await page.reload(); await sleep(page, 2500);
+    await page.locator('nav.tabs button', { hasText: 'Запаси' }).click(); expect(await warned()).toBeGreaterThan(0);
+    phone.offline = true; await page.reload(); await sleep(page, 1500); // без зв'язку застосунок це пам'ятає
+    await page.locator('nav.tabs button', { hasText: 'Запаси' }).click(); expect(await warned()).toBeGreaterThan(0);
+  });
+});
+
 describe.each([['оновлення', 'prev', 'now'], ['відкат', 'now', 'prev']])('%s з невідправленою чергою', (_, from, to) => {
   // Коли обидві збірки однакові (опубліковано лише один застосунок), оновлювати в цьому застосунку нічого.
   it.each(APPS.filter((a) => versions.now[a].dir !== versions.prev[a].dir))('%s: стара версія працює, доки не натиснуто «Оновити»; черга ціла', async (app) => {
