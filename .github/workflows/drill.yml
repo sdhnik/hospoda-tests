@@ -13,11 +13,11 @@ permissions:
 
 jobs:
   family-good:
-    uses: sdhnik/hospoda-tests/.github/workflows/family.yml@689c4700aa8190022b8c7efb7d8cad848378b73d
-    with: { app: komora, sha: 15722e0748eec90371d64aa0b8f519ab5e1d9855 }
+    uses: sdhnik/hospoda-tests/.github/workflows/family.yml@e2756f89c1fd05dc93f942dd210c783e5a3e602e
+    with: { app: komora, sha: 2062c2f5c1e3a5dbbadf1a1062e9eee08d423cfe }
   family-bad:
-    uses: sdhnik/hospoda-tests/.github/workflows/family.yml@689c4700aa8190022b8c7efb7d8cad848378b73d
-    with: { app: komora, sha: 722151635d6b0577ecc94e62915b8591cad76bce }
+    uses: sdhnik/hospoda-tests/.github/workflows/family.yml@e2756f89c1fd05dc93f942dd210c783e5a3e602e
+    with: { app: komora, sha: daaf77b85820099b25403f1a2d8e428f8bb3ea83 }
 
   publish-good:
     needs: family-good
@@ -27,7 +27,7 @@ jobs:
         env:
           CHECKED: ${{ needs.family-good.outputs.sha }}
           RESULT: ${{ needs.family-good.result }}
-          GOOD: 15722e0748eec90371d64aa0b8f519ab5e1d9855
+          GOOD: 2062c2f5c1e3a5dbbadf1a1062e9eee08d423cfe
         run: test "$RESULT" = success && test "$CHECKED" = "$GOOD"
       - run: echo "Тут була б публікація"
 
