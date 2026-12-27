@@ -98,6 +98,16 @@ describe('нові версії разом', () => {
   };
   it('Комора: зміна без зв’язку доходить сама, один раз', retry('komora'));
   it('Піч: приготоване без зв’язку доходить само, один раз', retry('pich'));
+  it('FAM-089: Піч: значок червоний, доки є невідправлене, також після помилки сервера, і зелений після відправки', async () => {
+    const page = tablet.pages.pich; const icon = page.locator('button[aria-label="Синхронізація"] svg');
+    const shows = (color) => until(page, async () => (await icon.count()) && (await icon.getAttribute('stroke')) === color, `значок ${color}`);
+    await shows('#3FA374');
+    tablet.offline = true; await change.pich(page); await shows('#B8401C'); expect(added('pich')).toBe(0);
+    g.fail(/sheets\.googleapis\.com/, 500, 999); tablet.offline = false; // Google відповідає помилкою, доки не скажемо інакше
+    await page.clock.runFor(310_000); await until(page, () => g.faults[0].times < 999, 'помилка сервера'); await sleep(page, 1500);
+    await shows('#B8401C'); expect(added('pich')).toBe(0); g.faults[0].times = 0;
+    await page.clock.runFor(310_000); await until(page, () => added('pich') === 1, 'приготоване в таблиці'); await shows('#3FA374');
+  });
   criterion('Безмін 0.4.2', 'FAM-088: зміна без зв’язку доходить сама, один раз', retry('bezmin'));
   criterion('Безмін 0.4.2', 'FAM-087: після помилки кнопка показує, скільки записів чекає', async () => {
     const page = phone.pages.bezmin; phone.offline = true; await change.bezmin(page);

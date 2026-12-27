@@ -91,17 +91,30 @@ function published(app) {
 const { oldest, first } = JSON.parse(readFileSync(join(ROOT, 'versions.json'), 'utf8'));
 const candidateSha = o.app && (o.sha || dirKey(resolve(o.dir)));
 let core = null;
+function unpackCore(sha) {
+  fetchSha('core', sha);
+  const dir = join(CACHE, 'core', sha);
+  if (!existsSync(dir)) { mkdirSync(dir, { recursive: true }); run('git', ['-C', gitDir('core'), 'archive', '-o', `${dir}.tar`, sha]); run('tar', ['-xf', `${dir}.tar`, '-C', dir]); }
+  return dir;
+}
 if (o.app === 'core') {
   let dir = o.dir && resolve(o.dir);
   if (!dir) {
-    fetchSha('core', o.sha);
-    dir = join(CACHE, 'core', o.sha);
-    if (!existsSync(dir)) { mkdirSync(dir, { recursive: true }); run('git', ['-C', gitDir('core'), 'archive', '-o', `${dir}.tar`, o.sha]); run('tar', ['-xf', `${dir}.tar`, '-C', dir]); }
+    dir = unpackCore(o.sha);
   }
   core = { dir, sha: candidateSha, key: candidateSha.slice(0, 15) };
 }
 
-const out = { candidate: o.app ? { app: o.app, sha: candidateSha } : null, now: {}, prev: {}, oldest: {} };
+/** Репозиторій ядра (сторінки входу, тести): кандидат або те, що зараз опубліковано. */
+function coreRepo() {
+  if (core) return { sha: core.sha, dir: core.dir };
+  const api = (path) => JSON.parse(run('gh', ['api', `repos/${REPO.core}/${path}`]));
+  const [sha] = publishedShas(api('deployments?environment=github-pages&per_page=10'), (id) => api(`deployments/${id}/statuses?per_page=1`));
+  if (!sha) fail('не знайдено жодної успішної публікації ядра');
+  return { sha, dir: unpackCore(sha) };
+}
+
+const out = { candidate: o.app ? { app: o.app, sha: candidateSha } : null, now: {}, prev: {}, oldest: {}, coreRepo: coreRepo() };
 for (const app of APPS) {
   const shas = published(app);
   if (!shas?.length) fail(`не знайдено жодної успішної публікації ${app}`);
