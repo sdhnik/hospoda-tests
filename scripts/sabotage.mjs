@@ -20,6 +20,7 @@ const REPOS = ['hospoda', 'komora', 'pich', 'bezmin'];
 const BROKEN = [
   ['Комора купує на 60 менше, ніж треба', 'komora', 'komora', 'src/core/planStock.js', 'u.amount - have', 'u.amount - have - 60', /шість тижнів/],
   ['Піч дозволяє страви минулого тижня', 'pich', 'pich', 'src/core/rotation.js', 'previousWeek: 1000', 'previousWeek: 0', /G1/],
+  ['у Печі забуто імпорт', 'pich', 'pich', 'src/ui/App.jsx', "import { lastBought } from '../core/plan.js';", '', /неоголошених імен/],
   ['ядро не чистить чергу після відправки', 'hospoda', 'core', 'src/outbox.js', 'await clearOutbox(queue.map((o) => o.seq));', '', /./],
   ['публікація не чекає тестів', 'komora', 'komora', '.github/workflows/deploy.yml', 'needs: [build, family]', 'needs: build', /публікація лише після перевірки/],
 ];
