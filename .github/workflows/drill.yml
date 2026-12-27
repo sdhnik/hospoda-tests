@@ -1,0 +1,59 @@
+name: Навчальна тривога
+
+# Той самий шлях, що в релізі застосунку, але крок публікації нічого не публікує. Зламаний кандидат має впасти,
+# тож весь запуск червоний; чи все сталося правильно, каже завдання verdict.
+
+on:
+  push:
+    branches: [drill]
+
+permissions:
+  contents: read
+  deployments: read
+
+jobs:
+  family-good:
+    uses: sdhnik/hospoda-tests/.github/workflows/family.yml@689c4700aa8190022b8c7efb7d8cad848378b73d
+    with: { app: komora, sha: 15722e0748eec90371d64aa0b8f519ab5e1d9855 }
+  family-bad:
+    uses: sdhnik/hospoda-tests/.github/workflows/family.yml@689c4700aa8190022b8c7efb7d8cad848378b73d
+    with: { app: komora, sha: 722151635d6b0577ecc94e62915b8591cad76bce }
+
+  publish-good:
+    needs: family-good
+    runs-on: ubuntu-latest
+    steps:
+      - name: Перевірено саме цей коміт
+        env:
+          CHECKED: ${{ needs.family-good.outputs.sha }}
+          RESULT: ${{ needs.family-good.result }}
+          GOOD: 15722e0748eec90371d64aa0b8f519ab5e1d9855
+        run: test "$RESULT" = success && test "$CHECKED" = "$GOOD"
+      - run: echo "Тут була б публікація"
+
+  publish-unchecked:
+    needs: family-good
+    runs-on: ubuntu-latest
+    steps:
+      - name: Успіх іншого коміту не пропускає цей
+        env:
+          CHECKED: ${{ needs.family-good.outputs.sha }}
+          RESULT: ${{ needs.family-good.result }}
+        run: if test "$RESULT" = success && test "$CHECKED" = "$GITHUB_SHA"; then exit 1; else echo "Зупинено"; fi
+
+  publish-bad:
+    needs: family-bad
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Цього рядка не має бути"
+
+  verdict:
+    needs: [family-good, family-bad, publish-good, publish-unchecked, publish-bad]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GOT: ${{ needs.family-good.result }} ${{ needs.publish-good.result }} ${{ needs.publish-unchecked.result }} ${{ needs.family-bad.result }} ${{ needs.publish-bad.result }}
+        run: |
+          echo "$GOT"
+          test "$GOT" = "success success success failure skipped"

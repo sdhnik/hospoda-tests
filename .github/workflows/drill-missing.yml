@@ -1,0 +1,21 @@
+name: Навчальна тривога, тести недоступні
+
+# Коміту тестів немає: GitHub не має почати запуск, тож завдання publish не виконається.
+
+on:
+  push:
+    branches: [drill]
+
+permissions:
+  contents: read
+  deployments: read
+
+jobs:
+  family:
+    uses: sdhnik/hospoda-tests/.github/workflows/family.yml@ffffffffffffffffffffffffffffffffffffffff
+    with: { app: komora, sha: ffffffffffffffffffffffffffffffffffffffff }
+  publish:
+    needs: family
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Цього рядка не має бути"
