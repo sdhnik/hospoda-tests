@@ -1,0 +1,26 @@
+{
+  "name": "hospoda-tests",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Спільні тести застосунків «Господа» на вигаданих даних",
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "test": "PART=tests vitest run --reporter=default --reporter=json --outputFile.json=.result/tests.json",
+    "browser": "PART=browser vitest run -c browser/vitest.config.js --root . --reporter=default --reporter=json --outputFile.json=.result/browser.json",
+    "google-api": "node scripts/google-api.mjs",
+    "privacy": "node scripts/privacy.mjs",
+    "sabotage": "node scripts/sabotage.mjs",
+    "result": "node scripts/result.mjs"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.9",
+    "idb": "^8.0.4",
+    "playwright-core": "^1.66.1",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}

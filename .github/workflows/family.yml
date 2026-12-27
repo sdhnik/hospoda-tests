@@ -1,0 +1,65 @@
+name: Family
+
+# Перевірка сімейства для одного кандидата: його коміт разом з опублікованими й попередніми версіями решти.
+# Викликає реліз застосунку (workflow_call, прив'язаний до коміту цього репозиторію) або людина для гілки до
+# злиття (workflow_dispatch). Секретів тут немає і не потрібно: Google — імітація, усі дані вигадані.
+
+on:
+  workflow_call:
+    inputs:
+      app: { type: string, required: true, description: 'komora | pich | bezmin | core' }
+      sha: { type: string, required: true, description: 'Повний коміт кандидата' }
+    outputs:
+      sha:
+        description: 'Перевірений коміт. Порожньо, якщо перевірки не було'
+        value: ${{ jobs.check.outputs.sha }}
+  workflow_dispatch:
+    inputs:
+      app: { type: choice, required: true, options: [komora, pich, bezmin, core] }
+      sha: { type: string, required: true, description: 'Повний коміт кандидата, 40 знаків' }
+
+permissions:
+  contents: read
+  deployments: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      sha: ${{ steps.result.outputs.sha }}
+    env:
+      # Лише через змінні: текст параметрів ніколи не стає частиною команди.
+      APP: ${{ inputs.app }}
+      CANDIDATE: ${{ inputs.sha }}
+      GH_TOKEN: ${{ github.token }}
+      TESTS_SHA: ${{ job.workflow_sha }}
+      TZ: Asia/Nicosia
+    steps:
+      # Саме той коміт тестів, на який посилається застосунок, а не новіший main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Опис Google API
+        run: npm run google-api
+      - name: Версії
+        run: node scripts/setup.mjs --app "$APP" --sha "$CANDIDATE" --build
+      - name: Тести
+        run: npm test
+      - name: Браузер
+        run: npm run browser
+      - name: Приватних даних у звітах немає
+        if: ${{ !cancelled() }}
+        run: node scripts/privacy.mjs --root .result
+      # І після невдачі: тоді підсумок називає, що впало. Коміту у виході немає, тож публікації теж.
+      - name: Підсумок
+        id: result
+        if: ${{ !cancelled() }}
+        run: node scripts/result.mjs --app "$APP" --sha "$CANDIDATE"

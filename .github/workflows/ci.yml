@@ -1,0 +1,35 @@
+name: CI
+
+# Перевіряє самі тести на опублікованих версіях. Чужий pull request запускається так само: токен лише читає,
+# секретів у репозиторії немає.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  deployments: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TZ: Asia/Nicosia
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run privacy
+      - run: npm run google-api
+      - run: node scripts/setup.mjs --build
+      - run: npm test
+      - run: npm run browser
