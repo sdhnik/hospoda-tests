@@ -33,7 +33,6 @@ jobs:
       APP: ${{ inputs.app }}
       CANDIDATE: ${{ inputs.sha }}
       GH_TOKEN: ${{ github.token }}
-      TESTS_SHA: ${{ job.workflow_sha }}
       TZ: Asia/Nicosia
     steps:
       # Саме той коміт тестів, на який посилається застосунок, а не новіший main.
@@ -62,4 +61,6 @@ jobs:
       - name: Підсумок
         id: result
         if: ${{ !cancelled() }}
+        env:
+          TESTS_SHA: ${{ job.workflow_sha }} # job.* видно лише в кроках
         run: node scripts/result.mjs --app "$APP" --sha "$CANDIDATE"

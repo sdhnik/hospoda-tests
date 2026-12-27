@@ -77,6 +77,12 @@ describe('робочі процеси', () => {
     const own = flows(join(ROOT, '.github/workflows')); safe(own);
     for (const { f, text } of own) expect(text, f).not.toMatch(/secrets\.|secrets:/);
   });
+  // Інакше GitHub відхиляє весь файл, і жоден реліз не почнеться: на рівні завдання контекстів кроку ще немає.
+  it('env і if завдання не беруть job, steps, runner та env', () => {
+    for (const { f, y } of flows(join(ROOT, '.github/workflows'))) for (const j of Object.values(y.jobs)) {
+      expect(JSON.stringify([j.env || {}, j.if || '']), f).not.toMatch(/\$\{\{[^}]*\b(job|steps|runner|env)\./);
+    }
+  });
   const app = versions.candidate?.app;
   it.runIf(app)('кандидат: публікація лише після перевірки саме цього коміту', () => {
     const d = app === 'core' ? join(versions.now.komora.dir, 'node_modules/hospoda-core') : versions.now[app].dir;
