@@ -36,14 +36,15 @@ try {
     cpSync(from, join(repos, r), { recursive: true, filter: (p) => skip(p.slice(from.length)) });
     git(r, 'add', '-A'); git(r, 'commit', '--quiet', '--allow-empty', '-m', 'добра версія');
   }
-  // Нове ядро ще без тега: застосунки, чий lock називає старішу версію, у тимчасових копіях беруть його з папки.
+  // Нове ядро ще без тега: застосунки, чий lock називає старішу версію, у тимчасових копіях беруть його з папки,
+  // а версія в lock стає такою, як у package.json: у справжньому релізі обидві правки робляться після тега.
   const core = JSON.parse(readFileSync(join(repos, 'hospoda/package.json'), 'utf8')).version; const coreSha = git('hospoda', 'rev-parse', 'HEAD');
   for (const r of ['komora', 'pich']) {
     const pkg = join(repos, r, 'package.json'); const lock = join(repos, r, 'package-lock.json');
     const l = JSON.parse(readFileSync(lock, 'utf8')); const dep = l.packages['node_modules/hospoda-core'];
     if (dep.version === core) continue;
     const url = `git+file://${join(repos, 'hospoda')}#${coreSha}`; const p = JSON.parse(readFileSync(pkg, 'utf8'));
-    p.dependencies['hospoda-core'] = url; l.packages[''].dependencies['hospoda-core'] = url; Object.assign(dep, { version: core, resolved: url }); delete dep.integrity;
+    p.dependencies['hospoda-core'] = url; l.packages[''].dependencies['hospoda-core'] = url; l.version = p.version; l.packages[''].version = p.version; Object.assign(dep, { version: core, resolved: url }); delete dep.integrity;
     writeFileSync(pkg, JSON.stringify(p, null, 2)); writeFileSync(lock, JSON.stringify(l, null, 2)); git(r, 'commit', '--quiet', '-am', 'нове ядро');
   }
   cpSync(ROOT, tests, { recursive: true, filter: (p) => skip(p.slice(ROOT.length)) });
@@ -77,8 +78,20 @@ try {
   };
   const report = (good, text, why = '') => { if (!good) bad++; console.log(`${good ? '✓' : '✗'} ${text}${why ? `\n    ${why.split('\n').slice(0, 4).join('\n    ')}` : ''}`); };
 
+  /** Власні тести репозиторію: у його CI вони йдуть перед публікацією, тож їхня помилка теж зупинила б реліз. */
+  const own = (repo) => {
+    const cwd = join(repos, repo); const env = { ...process.env, CI: '1' };
+    const i = spawnSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'], { cwd, env, encoding: 'utf8' });
+    // Ядро вже встановлено; тестам показуємо адресу, яка буде в релізі (перевірка lock не приймає file://), потім повертаємо.
+    for (const f of ['package.json', 'package-lock.json']) { const p = join(cwd, f); writeFileSync(p, readFileSync(p, 'utf8').replaceAll(`git+file://${join(repos, 'hospoda')}`, 'git+https://github.com/sdhnik/hospoda.git')); }
+    const t = i.status === 0 ? spawnSync('npm', ['test'], { cwd, env, encoding: 'utf8', maxBuffer: 1e9 }) : i;
+    git(repo, 'checkout', '--quiet', '--', 'package.json', 'package-lock.json');
+    return { ok: t.status === 0, why: t.status === 0 ? '' : `${t.stdout}${t.stderr}`.split('\n').filter((l) => /FAIL|Error/.test(l)).join('\n') };
+  };
+
   const good = Object.fromEntries(REPOS.map((r) => [r, git(r, 'rev-parse', 'HEAD')]));
-  for (const [app, name, repo = app] of [['core', 'версія ядра', 'hospoda'], ['komora', 'Комора'], ['pich', 'Піч']]) { // порядок релізів
+  for (const [app, name, repo = app] of [['core', 'версія ядра', 'hospoda'], ['komora', 'Комора'], ['pich', 'Піч'], ['bezmin', 'Безмін']]) { // порядок релізів
+    const mine = own(repo); report(mine.ok, `${name}: власні тести проходять`, mine.why);
     const fine = release(app, good[repo], true); report(fine.published, `справна ${name} публікується`, fine.why);
     report(!gate('success', fine.checked, 'f'.repeat(40)), `${name}: успіх цього коміту не пропускає інший, неперевірений`);
   }

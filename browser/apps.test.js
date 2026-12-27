@@ -98,8 +98,8 @@ describe('нові версії разом', () => {
   };
   it('Комора: зміна без зв’язку доходить сама, один раз', retry('komora'));
   it('Піч: приготоване без зв’язку доходить само, один раз', retry('pich'));
-  criterion('Безмін 0.4.2', 'FAM-087: зміна без зв’язку доходить сама, один раз', retry('bezmin'));
-  criterion('Безмін 0.4.2', 'FAM-088: після помилки кнопка показує, скільки записів чекає', async () => {
+  criterion('Безмін 0.4.2', 'FAM-088: зміна без зв’язку доходить сама, один раз', retry('bezmin'));
+  criterion('Безмін 0.4.2', 'FAM-087: після помилки кнопка показує, скільки записів чекає', async () => {
     const page = phone.pages.bezmin; phone.offline = true; await change.bezmin(page);
     await sleep(page, 2500); expect(await syncLabel(page)).toMatch(/\d+ змін/);
   });
