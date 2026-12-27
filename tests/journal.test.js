@@ -43,7 +43,8 @@ async function read(rows, K, P) {
 describe.each([['now', 'now'], ['now', 'prev'], ['prev', 'now']])('FAM-061: Комора %s, Піч %s', (K, P) => {
   it.each([1, 2, 3])('журнал %i, перемішаний чотирма способами: залишки ті самі в обох', async (value) => {
     const rows = journal(value); const [komora, pich] = await read(rows, K, P);
-    const same = comparable(rows.products, K, P);
+    const same = comparable(rows.products, K, P, rows);
+    expect(Object.keys(same(komora)).length).toBeGreaterThan(10);
     expect(same(komora)).toEqual(same(pich));
     expect(Object.values(komora).filter((s) => s?.stock > 0).length).toBeGreaterThan(10); // порівнюємо не порожнє
     for (const way of [1, 2, 3, 4]) {

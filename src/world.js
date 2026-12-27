@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { IDBFactory } from 'fake-indexeddb';
 import { vi } from 'vitest';
 import { fakeGoogle } from './fakeGoogle.js';
+import { atLeast } from '../scripts/lib.mjs';
 import { dir } from './versions.js';
 
 // Web Locks, як у браузері: один замок на всі застосунки одного пристрою (бази idb), різні пристрої не чекають одне
@@ -97,6 +98,9 @@ async function boot(t, g, token = null, on = t.on) {
 /** Чи рахує застосунок штучне без ваги (pieceInfo ядра 1.18). Саме застосунок: нове ядро зі старим застосунком цього ще не робить. */
 const knowsPieces = (root) => ['plan', 'autoWeek'].some((n) => { const f = join(root, `src/core/${n}.js`); return existsSync(f) && readFileSync(f, 'utf8').includes('pieceInfo'); });
 
+/** Ядро застосунку від 1.23: порядок покупки й готування одного дня — за часом. */
+const knowsOrder = (root) => atLeast(JSON.parse(readFileSync(`${root}/node_modules/hospoda-core/package.json`, 'utf8')).version, '1.23.0');
+
 /** Як рецепти рахують штучне без ваги штуки; застосунок, який цього не знає, — undefined. */
 export async function piecesOf(root, recipes, ingredients) {
   if (!knowsPieces(root)) return undefined;
@@ -119,10 +123,16 @@ export async function stocks(phone, pad, date, productId) {
 }
 /**
  * Залишки, які в обох застосунків мають збігатися: → функція, що відкидає решту. Штучне без ваги рахують Комора з 0.41 і Піч з 0.28,
- * тож поки оновлено лише один застосунок (K і P — набори версій), саме такі товари різняться. Решта — однакова завжди.
+ * тож поки оновлено лише один застосунок (K і P — набори версій), саме такі товари різняться. Ядро 1.23 ще й не списує
+ * страви з купленого пізніше того самого дня і морозить кожну пачку окремо: за різних ядер відкидаємо товари, у яких таке
+ * було (rows — журнал). Решта — однакова завжди.
  */
-export function comparable(products, K = 'now', P = 'now') {
+export function comparable(products, K = 'now', P = 'now', rows = {}) {
   const skip = knowsPieces(dir('komora', K)) === knowsPieces(dir('pich', P)) ? new Set() : new Set(products.filter((p) => p.name.startsWith('Штучне без ваги')).map((p) => p.id));
+  if (knowsOrder(dir('komora', K)) !== knowsOrder(dir('pich', P))) {
+    const eaten = (id, e) => (rows.cooklog || []).some((c) => c.used.includes(`${id}=`) && c.at.slice(0, 10) === e.date && c.at < e.createdAt);
+    for (const { id } of products) if ((rows.events || []).some((e) => e.productId === id && e.type === 'bought' && eaten(id, e)) || (rows.freezer || []).some((f) => f.productId === id)) skip.add(id);
+  }
   return (list) => Object.fromEntries(Object.entries(list).filter(([id]) => !skip.has(id)));
 }
 const round = (n) => (n === null || n === undefined ? null : Math.round(n * 1e6) / 1e6);

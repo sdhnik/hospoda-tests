@@ -1,9 +1,10 @@
 // Точна інвентаризація: підрахунок (counted) і рухи з часом у новій колонці data аркуша events. Вигадані дані.
 // Випуск А (він же 1) лише читає новий формат: його критерії обов'язкові. Випуск Б (2) формат вмикає: критерії майбутні.
-// Коли випуск А опубліковано, його коміти записують у versions.json, first: з'являється повернення з 2 до 1.
+// Випуск Б не пройде, доки опублікована версія не вміє читати його записи: повернення перевіряється саме до неї.
 import { afterEach, beforeEach, describe, expect, vi } from 'vitest';
 import { fakeGoogle } from '../src/fakeGoogle.js';
 import { criterion } from '../src/stage.js';
+import { atLeast } from '../scripts/lib.mjs';
 import { dir, versions } from '../src/versions.js';
 import { putSheet, seed } from '../src/seed.js';
 import { autoMenu } from '../src/automenu.js';
@@ -15,7 +16,14 @@ const READER = '1.20.0'; // найменше ядро, яке розуміє н�
 const DAY = '2026-12-28';
 const T = (h) => `${DAY}T${h}:00Z`;
 const now = (t) => vi.setSystemTime(new Date(t));
-const first = versions.first; // випуск 1, доки його немає — undefined
+const MARK = '1.22.0'; // позначка «Увімкнути точний облік»: старішим ядрам писати вже не можна
+/** Версія до випуску Б, яка вже читає новий формат: до неї має бути можливе повернення. Немає — випуск Б зарано. */
+const reader = (app) => {
+  const since = { komora: '0.46.0', pich: '0.33.0' }[app];
+  const v = [versions.prev[app], versions.now[app]].find((x, i) => atLeast(x.core.version, MARK) && (i === 0 || !atLeast(x.version, since)));
+  if (!v) throw new Error(`${app}: опублікована версія ще не читає нового формату на ядрі ${MARK}, спершу потрібен попередній випуск`);
+  return v.dir;
+};
 let g; let k; let p; let b; let id; let sheet;
 
 const tab = (t) => g.table(sheet, t);
@@ -100,7 +108,14 @@ describe('підрахунок', () => {
       expect(x).toMatchObject({ stock: 800, lots: [{ u: 800, exp: '2027-02-10' }] }); // сніданок узято з домашніх 150, обід — з купленого
     }
   });
-  criterion(LATER, 'непідтверджений ваговий штрихкод не змінює залишку');
+  criterion(LATER, 'непідтверджений ваговий штрихкод не змінює залишку', async () => {
+    await world(); now(T('07:00')); await count(k, 'c1', 650); const N = await load(`${dir('komora')}/src/core/nutrition.js`);
+    // Код ваг (вигаданий): 21 + товар + вага + контрольна. Та сама річ іншої ваги — інший код.
+    const [one, two] = ['2100001005002', '2100001007303']; let d = await k.db.loadAll(); const of = () => d.products.find((x) => x.id === id);
+    await k.db.saveProduct({ ...of(), barcode: N.withCode(of(), one) }); d = await k.db.loadAll();
+    expect(N.findByCode(d.products, one)?.id).toBe(id); expect(N.findByCode(d.products, two)).toBeFalsy();
+    await all(); expect(await left()).toBe(650); expect(eventsOf('bought')).toEqual([]);
+  }, ['komora']);
   criterion(STAGE, 'невідомі поля в data зберігаються, коли запис змінює інша версія', async () => {
     await world(); now(T('07:00')); await event(p, 'c1', 'counted', '650 ml', { lots: [{ q: 650, variant: 'v1' }], price: 1.5 }); await all();
     const was = eventsOf('counted')[0].data;
@@ -114,7 +129,20 @@ describe('підрахунок', () => {
     expect(await both()).toMatchObject({ stock: 900, frozen: 300 }); expect(tab('freezer')).toHaveLength(1);
     now(T('09:00')); await f('f2', 100, T('09:00')); await all(); expect(await both()).toMatchObject({ stock: 900, frozen: 400 });
   });
-  criterion(LATER, 'повторне «Увімкнути точний облік» нічого не змінює');
+  criterion(LATER, 'повторне «Увімкнути точний облік» нічого не змінює', async () => {
+    await world(); await buy(2); now(T('07:00')); await count(k, 'c1', 650); await all();
+    expect((await k.h.status()).exact).toBe(false);
+    await k.h.enableExact(); await all(); const was = JSON.stringify(g.files);
+    expect((await k.h.status()).exact).toBe(true);
+    const k2 = await device('komora', { root: dir('komora'), g }); await k2.sync(); expect((await k2.h.status()).exact).toBe(true);
+    await k2.h.enableExact(); await k.h.enableExact(); await all();
+    expect(JSON.stringify(g.files)).toBe(was); expect(await left()).toBe(650);
+  }, ['komora']);
+  criterion(LATER, 'точний облік увімкнено без зв’язку не вийде, а ввімкнений пам’ятається офлайн', async () => {
+    await world(); k.net.offline = true; await expect(k.h.enableExact()).rejects.toBeTruthy(); expect((await k.h.status()).exact).toBe(false);
+    k.net.offline = false; await k.h.enableExact(); k.net.offline = true;
+    k = await device('komora', { root: dir('komora'), g, from: k }); expect((await k.h.status()).exact).toBe(true);
+  }, ['komora']);
 });
 
 describe('колонка data і старі версії', () => {
@@ -165,15 +193,33 @@ describe('застосункам зі старим ядром писати за�
     await world(); await closeForOld();
     const run = async (root) => { const c = await load(`${root}/node_modules/hospoda-core/src/index.js`); return c.assertCanWrite(c.sheetsApi('t1', (...a) => g.fetch(...a)), sheet); };
     await expect(run(dir('pich', 'oldest'))).rejects.toMatchObject({ name: 'UpdateRequired' });
-    await expect(run(first?.pich.dir || dir('pich'))).resolves.toMatchObject({ allowed: true });
+    await expect(run(dir('pich'))).resolves.toMatchObject({ allowed: true });
   });
-  criterion(LATER, 'повернення з випуску 2 до випуску 1 з невідправленою чергою: усе доходить раз, писати можна', first && (async () => {
-    await world(); await closeForOld(); now(T('07:00')); k.net.offline = true; await count(k, 'c1', 650);
-    const n = await k.pending(); k = await device('komora', { root: first.komora.dir, g, from: k }); p = await device('pich', { root: first.pich.dir, g, from: p });
+  criterion(LATER, 'копія Комори перед увімкненням відновлюється цілком: підрахунок, контейнери й дати ті самі', async () => {
+    await world(); now(T('07:00')); await event(k, 'c1', 'counted', '950 ml', { lots: [{ q: 650, exp: '2027-02-10', sealed: true }, { q: 300, frozen: true, since: '2026-12-20' }] }); await all();
+    const copy = JSON.parse(JSON.stringify(await k.db.exportBackup())); const was = await both();
+    now(T('08:00')); await k.db.addEvent(id, 'used', '', DAY, { data: { at: iso(), q: 140, unit: 'ml' } });
+    await k.db.importBackup(copy); expect((await stocks(k, p, DAY, id))[0]).toEqual(was);
+    await all(); expect(await both()).toEqual(was); expect(eventsOf('counted')).toHaveLength(1); expect(eventsOf('used')).toEqual([]); // невідправлене після копії не йде в таблицю
+  }, ['komora']);
+  // Так працює «Історія версій» Google Таблиць: той самий файл, рядки — як до ввімкнення.
+  criterion(LATER, 'таблицю повернули до стану перед увімкненням: застосунки працюють, а «Дописати» повертає нове по одному разу', async () => {
+    await world(); await buy(2); await all(); const file = g.files[0]; const copy = structuredClone(file.sheets);
+    await k.h.enableExact(); now(T('07:00')); await k.db.addEvent(id, 'counted', '650 мл', DAY, { data: { at: iso(), lots: [{ q: 650, unit: 'ml' }] } }); await all(); expect(await left()).toBe(650);
+    file.sheets = copy; now(T('08:00')); await all();
+    expect(eventsOf('counted')).toEqual([]); // Комора бачить, що рядок зник, і питає; сама нічого не дописує
+    expect((await stocks(k, p, DAY, id)).map((x) => x.stock)).toEqual([650, 2000]);
+    await k.db.resolveMissing(true); await all(); await all();
+    expect(eventsOf('counted')).toHaveLength(1); expect(eventsOf('bought')).toHaveLength(1); expect(await left()).toBe(650);
+  }, ['komora']);
+  criterion(LATER, 'повернення з випуску 2 до випуску 1 з невідправленою чергою: усе доходить раз, писати можна', async () => {
+    const back = { komora: reader('komora'), pich: reader('pich') };
+    await world(); await k.h.enableExact(); await all(); now(T('07:00')); k.net.offline = true; await count(k, 'c1', 650);
+    const n = await k.pending(); k = await device('komora', { root: back.komora, g, from: k }); p = await device('pich', { root: back.pich, g, from: p });
     expect(await k.pending()).toBe(n); k.net.offline = false; await all();
     expect(eventsOf('counted')).toHaveLength(1); expect(await left()).toBe(650);
     now(T('08:00')); await buy(1); await all(); expect(await left()).toBe(1650);
-  }));
+  });
 
   criterion(STAGE, 'автоменю складає тиждень за таблицею з новими записами', async () => {
     const menu = async (rows) => {

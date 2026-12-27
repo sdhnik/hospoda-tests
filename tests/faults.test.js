@@ -19,7 +19,7 @@ beforeEach(async () => {
 });
 const change = {
   komora: async (i) => { await phone.db.addEvent(milk.id, 'bought', '1', TODAY, { id: `b${i}` }); await phone.db.saveProduct({ ...milk, kcal100: 40 + i }); },
-  pich: (i) => quiet(pad.add({ kind: 'cooklog', data: { id: `c${i}`, at: iso(), recipeId: 'dish', used: `${milk.id}=10`, missing: '' } })),
+  pich: (i) => quiet(pad.add({ kind: 'cooklog', data: { id: `c${i}`, at: new Date(Date.now() + 60000).toISOString(), recipeId: 'dish', used: `${milk.id}=10`, missing: '' } })),
   bezmin: (i) => quiet(weight.act('saveWeight', { date: `2026-12-1${i}`, kg: 50 + i, snackYesterday: '' })),
 };
 const settle = async () => { for (let i = 0; i < 4; i++) { await quiet(phone.sync()); await quiet(weight.sync()); await quiet(pad.sync()); } };

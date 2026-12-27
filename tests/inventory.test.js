@@ -45,6 +45,8 @@ async function start({ dishes = {}, bought = [], plan = [], need = {} }) {
 const both = async () => { await phone.sync(); await pad.sync(); };
 const cook = async (recipeId, used, id = `c-${recipeId}-${iso()}`) => { await pad.add({ kind: 'cooklog', data: { id, at: iso(), recipeId, used, missing: '' } }); await both(); };
 const home = async (id, date = iso().slice(0, 10)) => { const [a, b] = await stocks(phone, pad, date, id); expect(a).toEqual(b); return a; };
+/** Запис точного обліку з Комори, як з екрана «Порахувати вдома» чи швидкої дії. */
+const exact = async (id, type, data) => { const e = await phone.db.addEvent(id, type, '', iso().slice(0, 10), { data: { at: iso(), ...data } }); await both(); return e; };
 const freezeList = async () => { const today = iso().slice(0, 10); const F = await load(`${dir('pich')}/src/core/freezer.js`); const S = await load(`${dir('pich')}/src/core/stock.js`); const r = pad.rows; return { F, today, list: F.freezeToday(S.stockState(r.products, r.events, today, { cooklog: r.cooklog, freezer: r.freezer, inRecipes: S.inRecipesOf(r.recipes, r.ingredients) }), r.products, [], today) }; };
 const freeze = async (productId, grams, id) => { const now = iso(); await pad.add({ kind: 'freezer', data: { id, productId, grams: String(grams), date: now.slice(0, 10), status: 'frozen', createdAt: now, updatedAt: now } }); await both(); };
 
@@ -63,7 +65,7 @@ describe('1. Штучні товари без ваги', () => {
     let s = S.newSession([card]);
     for (const x of s.dishes[0].ingredients) s = S.toggleProduct(s, 0, x.key);
     const [entry] = S.cooklogEntries(s, Date.now(), pad.rows.products);
-    await cook('a', entry.used); expect((await home('bulb')).stock).toBeCloseTo(1, 1);
+    at(SAT, '12:00'); await cook('a', entry.used); expect((await home('bulb')).stock).toBeCloseTo(1, 1);
   });
   criterion('Точний облік', 'з’їдене на сніданок до закупів не віднімається від купленого того самого дня', async () => {
     await start({ dishes: { a: { meat: 215 } }, bought: [['meat', '2026-12-10', '1@450']] });
@@ -158,7 +160,12 @@ describe('3. Різна вага овочів', () => {
     at(SAT, '12:00'); await cook('a', 'veg=200');
     expect((await home('veg')).stock).toBe(530);
   });
-  criterion('Точний облік', 'після зважування вдома залишок виправлено на точні грами без покупки');
+  criterion('Точний облік', 'після зважування вдома залишок виправлено на точні грами без покупки', async () => {
+    await start({ dishes: { a: { veg: 200 } }, bought: [['veg', '2026-12-25', '1@730']] });
+    await exact('veg', 'counted', { lots: [{ q: 650, unit: 'g' }] }); expect((await home('veg')).stock).toBe(650);
+    at(SAT, '12:00'); await cook('a', 'veg=200'); expect((await home('veg')).stock).toBe(450);
+    expect(g.table('s1', 'events').filter((e) => e.type === 'bought')).toHaveLength(1);
+  });
 });
 
 describe('4. Два пропущені приготування поспіль', () => {
@@ -218,7 +225,13 @@ describe('8. Окремі контейнери морозилки', () => {
     at(SAT, '12:00'); await cook('a', 'meat=200');
     expect(await home('meat')).toMatchObject({ stock: 700, frozen: 680 }); // спершу свіже
   });
-  criterion('Точний облік', 'контейнер має власну вагу й дату: страва на 200 г розморожує рівно контейнер 230 г, а не частину іншого');
+  criterion('Точний облік', 'контейнер має власну вагу й дату: страва на 200 г розморожує рівно контейнер 230 г, а не частину іншого', async () => {
+    await start({ dishes: { a: { meat: 200 } } });
+    await exact('meat', 'counted', { lots: [{ q: 450, unit: 'g', frozen: true, since: '2026-12-10' }, { q: 230, unit: 'g', frozen: true, since: '2026-12-20' }] });
+    at(SAT, '12:00'); await cook('a', 'meat=200'); const x = await home('meat');
+    expect(x).toMatchObject({ stock: 480, frozen: 450 });
+    expect(x.lots.map((l) => [Math.round(l.u), l.frozen])).toEqual(expect.arrayContaining([[450, true], [30, false]]));
+  });
 });
 
 describe('9. Повторне й помилкове заморожування', () => {
@@ -238,7 +251,13 @@ describe('9. Повторне й помилкове заморожування',
     await start({ dishes: { a: { meat: 200 } }, bought: [['meat', '2026-12-23', '1@450']] });
     const { list } = await freezeList(); expect(list.map((x) => [x.productId, x.grams])).toEqual([['meat', 450]]);
   });
-  criterion('Точний облік', 'помилкове «Заморозив» можна скасувати: товар знову свіжий зі старим терміном, нічого не викинуто');
+  criterion('Точний облік', 'помилкове «Заморозив» можна скасувати: товар знову свіжий зі старим терміном, нічого не викинуто', async () => {
+    await start({ dishes: { a: { meat: 200 } } });
+    await exact('meat', 'counted', { lots: [{ q: 450, unit: 'g', exp: '2026-12-29' }] }); const was = await home('meat');
+    at(SAT, '09:00'); const e = await exact('meat', 'froze', { q: 450, unit: 'g' }); expect(await home('meat')).toMatchObject({ stock: 450, frozen: 450 });
+    at(SAT, '09:05'); await phone.db.undoEvent(e); await both();
+    expect(await home('meat')).toEqual(was); expect(was.lots[0].exp).toBe('2026-12-29');
+  });
 });
 
 describe('10. Зміна характеристик після покупки', () => {

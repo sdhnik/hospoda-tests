@@ -14,6 +14,16 @@ import { device, load, piecesOf } from './world.js';
 
 const num = (v) => Number(String(v ?? '').replace(',', '.')) || 0;
 
+/** Контейнери морозилки, які людина дістає на need: ті, що радить картка Печі, — разом найменше зайвого. Замало — усі. */
+function boxes(ice, need) {
+  let best = null;
+  const go = (i, set, u) => {
+    if (u + 1e-6 >= need) { if (!best || u < best.u - 1e-6 || (u < best.u + 1e-6 && set.length < best.set.length)) best = { set, u }; return; }
+    if (i < ice.length) { go(i + 1, [...set, ice[i]], u + ice[i].u); go(i + 1, set, u); }
+  };
+  go(0, [], 0); return best ? best.set : ice;
+}
+
 function fridge(products) {
   const lots = new Map(products.map((p) => [p.id, []])); const byId = new Map(products.map((p) => [p.id, p]));
   const waste = [];
@@ -30,7 +40,8 @@ function fridge(products) {
       const list = lots.get(id).filter((l) => l.u > 1e-6 && (l.frozen || l.exp >= day));
       list.sort((a, b) => (a.bought === day) - (b.bought === day) || !!a.frozen - !!b.frozen || !!b.opened - !!a.opened || (a.exp < b.exp ? -1 : a.exp > b.exp ? 1 : 0));
       let left = amount;
-      for (const l of list) {
+      const own = list.filter((l) => !l.frozen && l.bought !== day); const need = amount - own.reduce((a, l) => a + l.u, 0);
+      for (const l of [...own, ...(need > 1e-6 ? boxes(list.filter((l) => l.frozen), need) : []), ...list.filter((l) => !l.frozen && l.bought === day)]) {
         if (left <= 1e-6) break;
         const k = Math.min(l.u, left); l.u -= k; left -= k;
         if (l.frozen) { l.frozen = false; l.thawed = true; l.exp = addDays(day, 1); } // розморожене живе 2 дні
@@ -82,7 +93,7 @@ export async function live({ value, weeks = 6, bare = false, set = 'now', from =
       const grams = num(ing.grams) || (p.unit === 'pcs' ? n.amount * num(p.gramsPerPiece) : n.amount); // так пише журнал Піч
       if (grams) used.push(`${p.id}=${grams}`);
     }
-    await pad.add({ kind: 'cooklog', data: { id: `c-${m.id}`, at: `${m.date}T08:00:00.000Z`, recipeId: m.recipeId, used: used.join('; '), missing: '' } });
+    await pad.add({ kind: 'cooklog', data: { id: `c-${m.id}`, at: new Date().toISOString(), recipeId: m.recipeId, used: used.join('; '), missing: '' } });
     if (m.slot !== 'breakfast') await evening(m.date);
   };
   // День закупів (G2.1, 27 грудня): сніданок готують із домашнього до магазину, про нестачу попереджають, а не купують;

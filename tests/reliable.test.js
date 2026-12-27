@@ -19,7 +19,7 @@ const both = async () => { await phone.sync(); await pad.sync(); };
 const T0 = Date.now() + 60000;
 const at = (min) => ({ createdAt: new Date(T0 + min * 60000).toISOString(), seq: String((T0 + min * 60000) * 1000) });
 const buy = (id, more) => ({ id, date: TODAY, productId: milk.id, type: 'bought', value: '1', by: 'komora', ...at(0), ...more });
-const cook = (id, grams) => ({ id, at: iso(), recipeId: 'dish', used: `${milk.id}=${grams}`, missing: '' });
+const cook = (id, grams) => ({ id, at: at(5).createdAt, recipeId: 'dish', used: `${milk.id}=${grams}`, missing: '' });
 
 beforeEach(async () => {
   g = fakeGoogle(); const idb = newDb();
