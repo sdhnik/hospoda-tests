@@ -78,8 +78,8 @@ try {
   const report = (good, text, why = '') => { if (!good) bad++; console.log(`${good ? '✓' : '✗'} ${text}${why ? `\n    ${why.split('\n').slice(0, 4).join('\n    ')}` : ''}`); };
 
   const good = Object.fromEntries(REPOS.map((r) => [r, git(r, 'rev-parse', 'HEAD')]));
-  for (const [app, name] of [['komora', 'Комора'], ['pich', 'Піч']]) {
-    const fine = release(app, good[app], true); report(fine.published, `справна ${name} публікується`, fine.why);
+  for (const [app, name, repo = app] of [['core', 'версія ядра', 'hospoda'], ['komora', 'Комора'], ['pich', 'Піч']]) { // порядок релізів
+    const fine = release(app, good[repo], true); report(fine.published, `справна ${name} публікується`, fine.why);
     report(!gate('success', fine.checked, 'f'.repeat(40)), `${name}: успіх цього коміту не пропускає інший, неперевірений`);
   }
   report(await autoMenuTakes() === good.pich, 'автоменю бере щойно опубліковану Піч');

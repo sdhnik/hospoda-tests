@@ -1,11 +1,12 @@
 // Пристрої та Google у пам'яті. Пристрій — окрема база (IndexedDB) і свій набір модулів потрібної версії.
 import 'fake-indexeddb/auto';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { IDBFactory } from 'fake-indexeddb';
 import { vi } from 'vitest';
 import { fakeGoogle } from './fakeGoogle.js';
-import { atLeast } from '../scripts/lib.mjs';
-import { dir, versions } from './versions.js';
+import { dir } from './versions.js';
 
 // Web Locks, як у браузері: один замок на всі застосунки одного пристрою (бази idb), різні пристрої не чекають одне
 // одного. Без нього Комора й Безмін одночасно відправляли б ту саму чергу, чого на телефоні не буває.
@@ -75,10 +76,14 @@ export async function device(app, { root = dir(app), g, from = null, idb = from?
   return t;
 }
 
-/** Як рецепти рахують штучне без ваги штуки; ядро до 1.18 цього не знає. */
+/** Чи рахує застосунок штучне без ваги (pieceInfo ядра 1.18). Саме застосунок: нове ядро зі старим застосунком цього ще не робить. */
+const knowsPieces = (root) => ['plan', 'autoWeek'].some((n) => { const f = join(root, `src/core/${n}.js`); return existsSync(f) && readFileSync(f, 'utf8').includes('pieceInfo'); });
+
+/** Як рецепти рахують штучне без ваги штуки; застосунок, який цього не знає, — undefined. */
 export async function piecesOf(root, recipes, ingredients) {
+  if (!knowsPieces(root)) return undefined;
   const { pieceInfo } = await load(`${root}/node_modules/hospoda-core/src/portions.js`);
-  return pieceInfo?.(recipes, ingredients);
+  return pieceInfo(recipes, ingredients);
 }
 
 /** Залишки, як їх бачать Комора (зі своєї бази) і Піч (з таблиці): [{ stock, frozen, lots }, …]. */
@@ -95,12 +100,11 @@ export async function stocks(phone, pad, date, productId) {
   return [view(a), view(b)];
 }
 /**
- * Залишки, які в обох застосунків мають збігатися: → функція, що відкидає решту. Штучне без ваги ядро рахує з 1.18,
+ * Залишки, які в обох застосунків мають збігатися: → функція, що відкидає решту. Штучне без ваги рахують Комора з 0.41 і Піч з 0.28,
  * тож поки оновлено лише один застосунок (K і P — набори версій), саме такі товари різняться. Решта — однакова завжди.
  */
 export function comparable(products, K = 'now', P = 'now') {
-  const counts = (app, set) => atLeast(versions[set][app].core.version, '1.18.0');
-  const skip = counts('komora', K) === counts('pich', P) ? new Set() : new Set(products.filter((p) => p.name.startsWith('Штучне без ваги')).map((p) => p.id));
+  const skip = knowsPieces(dir('komora', K)) === knowsPieces(dir('pich', P)) ? new Set() : new Set(products.filter((p) => p.name.startsWith('Штучне без ваги')).map((p) => p.id));
   return (list) => Object.fromEntries(Object.entries(list).filter(([id]) => !skip.has(id)));
 }
 const round = (n) => (n === null || n === undefined ? null : Math.round(n * 1e6) / 1e6);
