@@ -14,6 +14,11 @@ const T = '2026-01-01T00:00:00.000Z';
 const GOODS = {
   grain: { name: 'Крупа тестова', unit: 'g', packType: 'package', packSize: 500, storage: 'cupboard', shelfLifeDays: 300 },
   beans: { name: 'Боби тестові', unit: 'pcs', packType: 'package', packSize: 1, storage: 'cupboard', shelfLifeDays: 700 },
+  clove: { name: 'Зубчикове тестове', unit: 'pcs', packType: 'package', packSize: 1, storage: 'cupboard', shelfLifeDays: 300 },
+  leaf: { name: 'Листкове тестове', unit: 'pcs', packType: 'package', packSize: 1, storage: 'cupboard', shelfLifeDays: 300 },
+  herb: { name: 'Трава тестова', unit: 'pcs', packType: 'package', packSize: 1, storage: 'cupboard', shelfLifeDays: 300 },
+  liver: { name: 'Субпродукт тестовий', unit: 'pcs', packType: 'package', packSize: 1, storage: 'cupboard', shelfLifeDays: 300 },
+  spread: { name: 'Масло тестове', unit: 'pcs', packType: 'package', packSize: 1, storage: 'cupboard', shelfLifeDays: 300 },
   bulb: { name: 'Цибулина тестова', unit: 'pcs', packType: 'piece', packSize: 1, storage: 'cupboard', shelfLifeDays: 30 },
   veg: { name: 'Овоч тестовий', unit: 'g', packType: 'weight', packSize: 1000, storage: 'fridge', shelfLifeDays: 9 },
   sauce: { name: 'Соус тестовий', unit: 'ml', packType: 'bottle', packSize: 500, storage: 'cupboard', shelfLifeDays: 200, openDays: 3 },
@@ -59,6 +64,18 @@ describe('1. Штучні товари без ваги', () => {
     for (const x of s.dishes[0].ingredients) s = S.toggleProduct(s, 0, x.key);
     const [entry] = S.cooklogEntries(s, Date.now(), pad.rows.products);
     await cook('a', entry.used); expect((await home('bulb')).stock).toBeCloseTo(1, 1);
+  });
+  criterion('Точний облік', 'з’їдене на сніданок до закупів не віднімається від купленого того самого дня', async () => {
+    await start({ dishes: { a: { meat: 215 } }, bought: [['meat', '2026-12-10', '1@450']] });
+    at(SUN, '06:00'); await cook('a', 'meat=215'); // домашнього за обліком уже немає: термін минув
+    at(SUN, '09:00'); await phone.db.addEvent('meat', 'bought', '1@450', SUN); await both();
+    expect((await home('meat', SUN)).stock).toBe(450);
+  });
+  criterion('Точний облік', 'заморожено дві пачки: страва розморожує одну, друга лишається в морозилці', async () => {
+    await start({ dishes: { a: { meat: 190 } }, bought: [['meat', '2026-12-24', '2@450']] });
+    at('2026-12-26', '18:00'); await freeze('meat', 900, 'f-two');
+    at(MON, '11:00'); await cook('a', 'meat=190');
+    expect(await home('meat', MON)).toMatchObject({ stock: 710, frozen: 450 });
   });
   it('незалежний облік рахує штуки й не зараховує пропущену потребу як забезпечену', () => {
     const p = products().find((x) => x.id === 'bulb');
@@ -111,6 +128,22 @@ describe('2. Потрібного товару немає вдома', () => {
     await phone.db.saveShopRow(breakfastRow(SUN, true, iso())); await both();
     expect((await inList(phone, SAT, 'grain')).packs).toBe(1);
     expect(pad.rows.settings.find((r) => r.id === `breakfastAfter:${SUN}`)?.value).toBe('1');
+  });
+  // Ті самі п’ять видів невідомого, що є в справжніх рецептах: зубчик, листок, ложка, грами штучного двічі.
+  const UNSURE = { clove: '2 зуб.', leaf: '1 листок', herb: '1 ч. л.', liver: '200 г', spread: '10 г' };
+  criterion('G2.1', 'п’ять продуктів, кількість яких не порахувати, названо в Коморі, жодного не пропущено мовчки', async () => {
+    await start({ dishes: { a: { ...UNSURE, grain: 80 } }, plan: [[MON, 'a']], need: { grain: [80, 80] } });
+    expect((await weekOf(phone, SAT)).unsure.map((u) => u.productId).sort()).toEqual(Object.keys(UNSURE).sort());
+  });
+  it('продукт без ваги після підтвердження ваги рахується й потрапляє в закупи', async () => {
+    await start({ dishes: { a: { liver: '200 г' } } });
+    const p = (await phone.db.loadAll()).products.find((x) => x.id === 'liver');
+    await phone.db.saveProduct({ ...p, gramsPerPiece: 400 }); await both();
+    const rows = await (await requestsApi()).requestRows([[MON, 'a']]);
+    expect(rows.find((r) => r.productId === 'liver')).toMatchObject({ status: 'open' });
+    for (const data of rows) await pad.add({ kind: 'buy', data });
+    await pad.add({ kind: 'plan', data: { id: `${MON}/lunchbox`, date: MON, slot: 'lunchbox', recipeId: 'a', portion: 1, status: 'planned', updatedAt: iso() } }); await both();
+    expect((await weekOf(phone, SAT)).unsure).toEqual([]); expect((await inList(phone, SAT, 'liver')).packs).toBe(1);
   });
   it('товар із відомою вагою й нульовим запасом завжди в Списку', async () => {
     await start({ dishes: { a: { grain: 80 } }, plan: [[MON, 'a']], need: { grain: [80, 80] } });

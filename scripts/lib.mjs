@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { resolve, dirname } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const APPS = ['komora', 'pich', 'bezmin'];
@@ -28,4 +29,13 @@ export function publishedShas(list, statusesOf) {
     if (['success', 'inactive'].includes(state) && SHA.test(d.sha) && !out.includes(d.sha)) out.push(d.sha);
   }
   return out;
+}
+
+/** Відомі проблеми (versions.json, known), сценаріїв яких немає серед виконаних у dir: ні звичайним тестом, ні критерієм. */
+export function missingKnown(dir) {
+  const read = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : '');
+  const lines = ['tests', 'browser'].flatMap((p) => read(`stages-${p}.jsonl`).split('\n').filter(Boolean).map((x) => JSON.parse(x).title));
+  const ran = ['tests', 'browser'].flatMap((p) => (JSON.parse(read(`${p}.json`) || '{}').testResults || []).flatMap((f) => f.assertionResults || []).filter((t) => t.status === 'passed').map((t) => t.title));
+  const seen = new Set([...lines, ...ran]);
+  return JSON.parse(readFileSync(join(ROOT, 'versions.json'), 'utf8')).known.filter((t) => !seen.has(t));
 }

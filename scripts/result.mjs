@@ -6,7 +6,7 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { APPS, ROOT, SHA } from './lib.mjs';
+import { APPS, ROOT, SHA, missingKnown } from './lib.mjs';
 
 const { values: o } = parseArgs({ options: { app: { type: 'string' }, sha: { type: 'string' }, dir: { type: 'string', default: join(ROOT, '.result') } } });
 const summary = (text) => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text); };
@@ -29,6 +29,8 @@ for (const part of ['tests', 'browser']) {
   if (!r.success || r.numFailedTests || r.numPendingTests || r.numTodoTests || !r.numPassedTests) fail(`${part}: пройшло ${r.numPassedTests} з ${r.numTotalTests}`, failedOf(r));
   parts[part] = r.numPassedTests;
 }
+const lost = missingKnown(resolve(o.dir));
+if (lost.length) fail('зі сценаріїв зникли відомі проблеми', lost);
 const stages = ['tests', 'browser'].flatMap((p) => { const f = join(resolve(o.dir), `stages-${p}.jsonl`); return existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((x) => JSON.parse(x)) : []; });
 const short = (v) => ({ version: v.version, sha: v.sha, lock: v.lock, core: v.core });
 const out = {

@@ -10,10 +10,11 @@ import { ROOT, publishedShas } from '../scripts/lib.mjs';
 import { versions } from '../src/versions.js';
 
 const A = 'a'.repeat(40); const B = 'b'.repeat(40);
-const good = { success: true, numTotalTests: 5, numPassedTests: 5, numFailedTests: 0, numPendingTests: 0, numTodoTests: 0 };
+const { known } = JSON.parse(readFileSync(join(ROOT, 'versions.json'), 'utf8'));
+const good = { success: true, numTotalTests: 5, numPassedTests: 5, numFailedTests: 0, numPendingTests: 0, numTodoTests: 0, testResults: [{ assertionResults: known.map((title) => ({ title, fullName: title, status: 'passed' })) }] };
 const app = (sha) => ({ version: '1.0.0', sha, lock: 'c'.repeat(64), core: { version: '1.0.0', sha: B } });
 const set = { komora: app(A), pich: app(B), bezmin: app(B) };
-const OK = { 'versions.json': { candidate: { app: 'komora', sha: A }, now: set, prev: set, oldest: set }, 'tests.json': good, 'browser.json': good };
+const OK = { 'versions.json': { candidate: { app: 'komora', sha: A }, now: set, prev: set, oldest: set }, 'tests.json': good, 'browser.json': { ...good, testResults: [] } };
 function result(files, args = ['--app', 'komora', '--sha', A]) {
   const d = mkdtempSync(join(tmpdir(), 'gate-')); const output = join(d, 'output'); writeFileSync(output, '');
   for (const [n, x] of Object.entries(files)) if (x) writeFileSync(join(d, n), typeof x === 'string' ? x : JSON.stringify(x));
@@ -39,6 +40,7 @@ describe('підсумок', () => {
     ['звіт обірвано', { ...OK, 'browser.json': '{"success":tr' }],
     ['один тест упав', { ...OK, 'tests.json': { ...good, success: false, numFailedTests: 1, numPassedTests: 4 } }],
     ['тести пропущено', { ...OK, 'tests.json': { ...good, numPendingTests: 2, numPassedTests: 3 } }],
+    ['зник сценарій відомої проблеми', { ...OK, 'tests.json': { ...good, testResults: [{ assertionResults: good.testResults[0].assertionResults.slice(1) }] } }],
     ['жодного тесту', { ...OK, 'tests.json': { ...good, numTotalTests: 0, numPassedTests: 0 } }],
     ['робоча папка замість коміту', { ...OK, 'versions.json': { ...OK['versions.json'], candidate: { app: 'komora', sha: 'dir123' } } }, []],
   ])('%s — не успіх, коміту у виході немає', (_, files, args) => {

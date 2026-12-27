@@ -32,4 +32,5 @@ jobs:
       - run: npm run google-api
       - run: node scripts/setup.mjs --build
       - run: npm test
+      - run: npm run known
       - run: npm run browser

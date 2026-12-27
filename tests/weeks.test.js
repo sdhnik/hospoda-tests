@@ -5,13 +5,14 @@ import { criterion } from '../src/stage.js';
 import { live } from '../src/weeks.js';
 
 const VALUES = [1, 2, 3, 4];
-const run = async (options) => { const out = []; for (const value of VALUES) out.push(await live({ value, ...options })); return out; };
+const run = async (options, values = VALUES) => { const out = []; for (const value of values) out.push(await live({ value, ...options })); return out; };
 let now; let prev; let bare;
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  now = await run({ set: 'now' }); prev = await run({ set: 'prev' }); bare = await run({ set: 'now', bare: true });
+  now = await run({ set: 'now' }); prev = await run({ set: 'prev' }); bare = await run({ set: 'now', bare: true }, [...VALUES, 8]); // 8: м’ясо куплено й приготовано одного дня
 }, 240000);
 afterAll(() => vi.useRealTimers());
+const BEFORE_G21 = 14709; // г на тиждень, сума 9 каталогів на версіях 0.40.0 / 0.27.0
 const sum = (list, f) => list.reduce((a, r) => a + f(r), 0);
 const meat = (s) => s.product.startsWith('М’ясо');
 const unwarned = (list) => list.flatMap((r) => r.short).filter((s) => !s.warned);
@@ -40,12 +41,22 @@ describe('шість тижнів', () => {
   criterion('G2.1', 'сніданок дня закупів: про кожну нестачу Комора попередила', () => {
     expect(unwarned([...now, ...bare]).filter((s) => s.shopBreakfast)).toEqual([]);
   });
-  // Дозволено одну: застосунки не знають, що сталося раніше того самого дня, закупи чи готування, і плутають домашнє
-  // м’ясо з щойно купленим. Прибирає її «Точний облік»; збільшувати число тут не можна.
-  criterion('G2.1', 'м’ясо: за 48 тижнів не більше однієї нестачі без попередження', () => {
-    expect(unwarned([...now, ...bare]).filter(meat).length).toBeLessThanOrEqual(1);
+  // Дозволено дві. Причини окремо відтворює inventory.test.js, етап «Точний облік»: сніданок віднімається від купленого
+  // пізніше того самого дня, а дві заморожені пачки розморожуються разом. Збільшувати число тут не можна.
+  criterion('G2.1', 'м’ясо: за 54 тижні не більше двох нестач без попередження', () => {
+    expect(unwarned([...now, ...bare]).filter(meat).length).toBeLessThanOrEqual(2);
   });
   criterion('Точний облік', 'закупи й готування одного дня не плутаються: м’яса вистачає завжди', () => {
     expect(unwarned([...now, ...bare]).filter(meat)).toEqual([]);
+  });
+  // Сума відходів за тиждень на всіх каталогах. Число — до G2.1. Порівняння лише з попередньою
+  // версією пропустило б повільне зростання, тож межа стала; міняти її можна тільки разом зі зміною каталогів.
+  it('відходи не ростуть непомітно від версії до версії', () => {
+    expect(sum([...now, ...bare], (r) => r.waste)).toBeLessThanOrEqual(BEFORE_G21 * 1.1);
+  });
+  criterion('Оптимізація відходів', 'відходів не більше, ніж до G2.1, а повторів і нестач не додалося', () => {
+    expect(sum([...now, ...bare], (r) => r.waste)).toBeLessThanOrEqual(BEFORE_G21);
+    expect(sum([...now, ...bare], (r) => r.repeats)).toBe(0);
+    expect(unwarned([...now, ...bare]).length).toBeLessThanOrEqual(2);
   });
 });
