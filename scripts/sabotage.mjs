@@ -25,7 +25,7 @@ const BROKEN = [
   ['Комора купує на 60 менше, ніж треба', 'komora', 'komora', 'src/core/planStock.js', 'u.amount - have', 'u.amount - have - 60', /шість тижнів/, '0.41.0'],
   ['Піч дозволяє страви минулого тижня', 'pich', 'pich', 'src/core/rotation.js', 'previousWeek: 1000', 'previousWeek: 0', /G1/, '0.28.0'],
   ['у Печі забуто імпорт', 'pich', 'pich', 'src/ui/App.jsx', "import { lastBought } from '../core/plan.js';", '', /неоголошених імен/, '0.28.0'],
-  ['ядро не чистить чергу після відправки', 'hospoda', 'core', 'src/outbox.js', 'await clearOutbox(queue.map((o) => o.seq));', '', /./, '1.18.0'],
+  ['ядро не чистить чергу після відправки', 'hospoda', 'core', 'src/outbox.js', /await clearOutbox\((queue|own)\.map\(\(o\) => o\.seq\)\);/, '', /./, '1.18.0'],
   ['публікація не чекає тестів', 'komora', 'komora', '.github/workflows/deploy.yml', 'needs: [build, family]', 'needs: build', /публікація лише після перевірки/, '0.41.0'],
   // Захист даних при зміні акаунта й таблиці
   ['два акаунти Google в одній базі', 'hospoda', 'core', 'src/store.js', '(await readSpacesFrom(r.db)).active', "''", /акаунта|таблицю/, '1.19.0'],
@@ -145,7 +145,7 @@ try {
       if (!here.includes(repo) || !atLeast(version(repo), since) || (state.done[key] && !last && !o['all-broken'])) continue;
       await once(last || o['all-broken'] ? `${name}/${key}` : key, title, async () => {
         const file = join(repos, repo, path); const text = readFileSync(file, 'utf8');
-        if (!text.includes(was)) { report(false, `${title}: у ${path} немає «${was}», оновіть сценарій`); return; }
+        if (text.replace(was, '') === text) { report(false, `${title}: у ${path} немає «${was}», оновіть сценарій`); return; }
         writeFileSync(file, text.replace(was, () => now)); git(repo, 'commit', '--quiet', '-am', 'зламана версія');
         const r = release(app, git(repo, 'rev-parse', 'HEAD'), false);
         report(!r.published && expected.test(r.why) && /tests: пройшло/.test(r.why), `${title}: публікацію зупинено`, r.why);
