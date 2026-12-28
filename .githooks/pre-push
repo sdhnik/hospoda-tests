@@ -1,0 +1,3 @@
+#!/bin/sh
+# Репозиторій публічний. Без приватного списку справжніх даних надсилання зупиняється: scripts/push-check.mjs.
+exec node "$(git rev-parse --show-toplevel)/scripts/push-check.mjs" --pre-push

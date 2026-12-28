@@ -13,6 +13,8 @@
     "browser": "PART=browser vitest run -c browser/vitest.config.js --root . --reporter=default --reporter=json --outputFile.json=.result/browser.json",
     "google-api": "node scripts/google-api.mjs",
     "privacy": "node scripts/privacy.mjs",
+    "push-check": "node scripts/push-check.mjs",
+    "prepare": "git config core.hooksPath .githooks || true",
     "sabotage": "node scripts/sabotage.mjs",
     "known": "node scripts/known.mjs",
     "result": "node scripts/result.mjs"
